@@ -1,0 +1,53 @@
+name: Deploy donate page
+
+# Regenerates index.html from config.yml and publishes it to GitHub Pages
+# on every push to main that touches the site or the prices it reads.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'build_page.py'
+      - 'config.yml'
+      - 'index.html'
+      - '.nojekyll'
+      - '.github/workflows/deploy-donate-page.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Only one Pages deploy at a time; newer pushes supersede older runs.
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - run: pip install pyyaml
+      - name: Generate index.html from config.yml
+        run: python build_page.py
+      - name: Stage site files
+        run: |
+          mkdir -p _site
+          cp index.html .nojekyll _site/
+      - uses: actions/configure-pages@v5
+        # Enable Pages (Actions build type) on first run so no manual
+        # Settings -> Pages toggle is needed.
+        with:
+          enablement: true
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4

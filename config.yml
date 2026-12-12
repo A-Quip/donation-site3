@@ -1,0 +1,303 @@
+# RaidMayhem configuration
+
+streamelements:
+  # JWT token from the StreamElements dashboard (Account settings -> Channels -> Show secrets).
+  jwt: ""
+  # Astro websocket gateway. Point at ws://localhost:8025 to use the donation-simulator.
+  url: "wss://astro.streamelements.com"
+
+# Read the streamer's Twitch chat (anonymous, read-only — NO token or bot account needed)
+# so viewers can link their Twitch name to a Minecraft IGN with a chat command. Once
+# linked, that viewer's tips and subs resolve to their IGN automatically, even without an
+# "IGN:name" marker in the message. Links are saved in ignlinks.yml.
+twitch:
+  # The channel whose chat to read, e.g. "a__quip". Blank = Twitch chat off entirely.
+  channel: ""
+  # What a viewer types in chat to link: "!ign AliceCraft".
+  link-command: "!ign"
+  # Twitch's IRC-over-WebSocket gateway. Rarely needs changing.
+  url: "wss://irc-ws.chat.twitch.tv:443"
+
+donations:
+  # Whether incoming donations are processed at all. Toggle in-game with
+  # /rm editconfig donations on|off. While off, every donation (including
+  # /rm test) is ignored and the sidebar shows only the incoming-raid view
+  # (the cost menu is hidden).
+  enabled: false
+  # Whether to show each incoming donation in-game (a broadcast of the donor, amount,
+  # and their message, plus a chime) — an "alert" for streamers with no StreamElements
+  # overlay. Independent of 'enabled' above: with announce on but enabled off, tips are
+  # shown on screen but produce no raids/gifts. Edit donation.received in messages.yml
+  # to restyle the line. The donor's message is shown literally (formatting tags in it
+  # are not parsed) and length-capped.
+  announce: true
+  # Exchange rates used to convert an incoming tip's amount to USD BEFORE it's used
+  # (mob/item counts, credit, pool). A tip's amount is multiplied by the rate for its
+  # currency, so e.g. a 1000 JPY tip is not treated as $1000. A tip in a currency NOT
+  # listed here is dropped and logged rather than trusted at face value — this is what
+  # stops someone donating in a weak currency to fake a bigger donation. Keys are
+  # uppercase ISO codes; USD is 1.0. Add the currencies your tip page accepts, at the
+  # rate (in USD) you want each worth. A blank/absent currency is treated as USD.
+  currency-rates:
+    USD: 1.0
+  # What a donation whose message carries NO valid marker falls back to:
+  #   gift: hand every online raid target the gifts.default resource (sized by the
+  #         donation amount, like any other gift) — donations help the target(s).
+  #   mob:  spawn a raid of mobs.default at the target(s) — donations attack.
+  # An invalid gifts.default falls back to a mobs.default raid.
+  default-effect: gift
+  # Donors declare an effect with a typed marker in the tip message:
+  #   MOB:<name>     e.g. MOB:Enderman   (only mobs in mob-whitelist below;
+  #                  count = amount / that mob's cost)
+  #   ITEM:<name>    e.g. ITEM:Diamond    (only items in gifts.whitelist below;
+  #                  count = amount / that item's cost)
+  #   EFFECT:<name>  e.g. EFFECT:Heal     (heal to full + refill hunger; applies once,
+  #                  and only when the tip is at least that effect's cost in effects:)
+  # The earliest marker wins (one effect per donation). A marker naming anything not
+  # whitelisted (an unknown effect, or an effect whose cost the tip can't afford)
+  # falls through to default-effect above.
+
+# Twitch subscriptions, relayed by StreamElements over the same socket as tips.
+subscriptions:
+  # Whether subs are handled at all. OFF by default: a large gifted-sub bomb can arrive as
+  # many separate sub events and summon a pet per raid target for each, flooding the server.
+  # Turn on only once you've set a sensible pet and are comfortable with that.
+  enabled: false
+  # The possessable pet kit each tier summons for every raid target (built in the pet
+  # update). Twitch Prime counts as tier 1.
+  tier-1: parrot
+  tier-2: cat
+  tier-3: wolf
+  pets:
+    # Whether a possessed pet may damage the runner it belongs to (its owner). Off by
+    # default: a pet can hit anything EXCEPT its own owner.
+    attack-owner: false
+
+raids:
+  # Seconds between raids. Donations received during the interval join the next raid.
+  # Set in-game with /rm editconfig raid_delay <seconds> (applies from the next countdown).
+  interval-seconds: 250
+  # Who each raid attacks — set in-game with /rm editconfig send <mode>:
+  #   send_all:    one raid per CLUSTER of online targets. Targets chained
+  #                within 64 blocks of each other (neighbours-of-neighbours
+  #                count) form one group and share a single raid, aimed at the
+  #                group's average position — a group of players never gets
+  #                more than one raid.
+  #   send_vote:   the single most-voted online target (/rm vote)
+  #   send_random: one online target at random
+  send-mode: send_all
+  # After a running autoraid reaches its last raid, it cycles through the
+  # preset's last X raids forever, where X is this value (clamped to the preset
+  # length; 1 repeats just the final raid). 0 = don't repeat: the preset cancels
+  # itself after its last raid and progress resets to raid 1. Set in-game with
+  # /rm editconfig autoraid_repeat <number>.
+  autoraid-repeat: 1
+  # Start the raid cycle when the plugin enables. The cycle can also be controlled
+  # in-game with /rm start, /rm pause (keeps the countdown) and /rm stop.
+  auto-start: true
+  # Chat warnings this many seconds before a raid lands (skipped while the pending
+  # raid is empty).
+  warning-seconds: [60, 30, 5]
+  # Whether a wave's scripted broadcast lines (raidpreset.yml message:) play when it
+  # spawns. Toggle in-game with /rm wavemessages true|false.
+  wave-messages: true
+  # Player names the raids target. Manage in-game with /rm target add|remove|list.
+  # Which of them each raid actually attacks is decided by send-mode above.
+  targets: []
+  # When true, a target that dies is automatically removed from the target list
+  # (as if /rm target remove had been run on them).
+  removetarget: true
+
+# Every mob a donor can summon with MOB:<name>, mapped to cost per mob (currency
+# units): count = amount / cost. A $10 donation of MOB:zombie at 0.50 adds 20 zombies
+# to the pending raid. A MOB marker naming anything NOT listed here is rejected and
+# falls through to donations.default-effect. Keys are entity type names. These are
+# possessable mobs (viewers control what they summon); the bat is a tiny creative
+# flyer that cannot attack — harmless whether possessed or just flitting around.
+mob-whitelist:
+  ## Undead
+  zombie: 1.50
+  husk: 2.50
+  drowned: 1.75
+
+  skeleton: 3.75
+  stray: 4.00
+  parched: 4.50
+  bogged: 10.00
+
+  phantom: 3.00
+  large_phantom: 6.00
+  huge_phantom: 12.00
+  ## Arachnid
+  endermite: 1.75
+  spider: 1.50
+  cave_spider: 5.00
+  silverfish: 2.00
+  ## Other
+  bat: 1.50
+  cow: 1.00
+  pig: 1.00
+  sheep: 1.00
+  chicken: 1.00
+  turtle: 1.00
+  frog: 1.00
+  allay: 2.50
+  villager: 2.00
+  llama: 1.00
+  horse: 1.50
+  goat: 2.50
+  polar_bear: 2.00
+  creeper: 4.00
+  breeze: 6.00
+  enderman: 10.00
+  warden: 20.00
+  giant: 100.00
+  ## Illagers
+  pillager: 3.50
+  vindicator: 9.00
+  witch: 12.00
+  illusioner: 12.00
+  evoker: 12.00
+  ravager: 18.00
+  # Nether
+  strider: 1.50
+  hoglin: 3.00
+  zoglin: 3.00
+  piglin: 4.50
+  zombified_piglin: 4.50
+  wither_skeleton: 5.00
+  blaze: 10.00
+  ghast: 10.00
+  piglin_brute: 20.00
+  ## Boss
+  wither: 200.00
+
+# Autoraid progress (presets from raidpreset.yml): preset name -> current raid
+# number (1-based). Advances automatically while an autoraid runs; set explicitly
+# with /rm autoraid <preset> <number>. Written by the plugin as presets run.
+#autoraid-progress:
+#  example: 1
+
+# Progression-driven autoraid switching (/rm autoprogress start|cancel). While
+# armed, each stage below swaps the running autoraid for its preset (from
+# raidpreset.yml) the first time the stage is detected on any raid target;
+# "" keeps the current autoraid at that stage. Stages never regress, and after
+# the end stage autoprogress disarms itself. Set in-game with
+# /rm editconfig autoprogress_<stage> <preset|none>.
+autoprogress:
+  # Started immediately by /rm autoprogress start.
+  early: normal_overworld
+  # A raid target entered the Nether.
+  nether: normal_nether
+  # A raid target threw an eye of ender.
+  late: normal_eye
+  # A raid target entered the End.
+  end: normal_end
+
+# Difficulty preset sets for /rm difficulty <name>. Each difficulty maps the four
+# autoprogress stages (early/nether/late/end) to a raidpreset.yml preset;
+# /rm difficulty <name> copies these into autoprogress.* above at once, so one
+# command swaps the whole campaign to that difficulty (and, while autoprogress is
+# running, the live wave switches to match). Add or rename difficulties freely; a
+# stage left out or set to "" clears that autoprogress stage (keeps the current
+# autoraid there, like /rm editconfig autoprogress_<stage> none).
+difficulties:
+  easy:
+    early: easy_overworld
+    nether: easy_nether
+    late: easy_eye
+    end: easy_end
+  normal:
+    early: normal_overworld
+    nether: normal_nether
+    late: normal_eye
+    end: normal_end
+  hard:
+    early: hard_overworld
+    nether: hard_nether
+    late: hard_eye
+    end: hard_end
+
+# End-of-run credits (presets from credits.yml), played only during an
+# autoprogress run. Each field names the credits.yml preset shown for that
+# outcome/audience; a blank value or an unknown preset plays nothing.
+# A target that WINS (steps back into the overworld through the End exit portal)
+# is removed from the target list; when the FINAL target wins or dies, the run
+# ends and the matching "other" credits play to everyone else.
+#   twin  = a target won; tloss = a target lost (died and was removed).
+credits_target_twin: credit_runner_win   # to the runner that just won
+credits_other_twin: credits_other_loss    # when the last target wins, to everyone EXCEPT ex-runners
+credits_target_tloss: ""               # to the runners (ex-runners), when the last target dies
+credits_other_tloss: ""                # to everyone else, when the last target dies
+
+# Server-protection toggles unrelated to the raid cycle.
+protection:
+  # When true, only server operators and holders of the rm.admin permission may
+  # write text on signs. Anyone else can still place a sign, but it stays blank and
+  # they're told they lack permission. When false (the default), sign editing is
+  # vanilla.
+  signs-admin-only: false
+
+mobcontrol:
+  # Seconds after spawning that an IGN-reserved mob can only be claimed by that player.
+  reservation-seconds: 5
+  # When true, a player controlling a mob that is more than 128 blocks from the
+  # nearest online raid target (in the same world) is given Dolphin's Grace and
+  # Speed V so it can cross water and land to catch up. The boost fades about a
+  # second after the controller closes back within 128 blocks.
+  faraway-mob-boost: true
+  # EXPERIMENTAL. Requires the Simple Voice Chat server plugin (and the matching
+  # client mod). When on, a viewer possessing a mob is heard over proximity voice
+  # from that mob's position — nearby targets and other possessors hear them, since
+  # the controller is a real (hidden, un-hittable) player co-located with the mob.
+  # When off, possessing viewers are not transmitted. Idle viewers waiting to claim
+  # a mob (spectators) are never transmitted either way. No effect if Simple Voice
+  # Chat isn't installed.
+  experimental-mob-vc: false
+
+# Boost how often piglin bartering (tossing a piglin a gold ingot) yields obsidian
+# and ender pearls, as a multiplier over the vanilla rate: 1 = vanilla, 2 = about
+# twice as often, 1.5 = about 50% more often. Each is clamped to [1, 10]; a value
+# below 1 is treated as 1 (barters are only ever made more common, never rarer).
+piglin-barter:
+  obsidian-trades: 2
+  pearl-trades: 1.5
+
+mobs:
+  # Mob type spawned for a keywordless donation when donations.default-effect is
+  # "mob". Unused while default-effect is "gift".
+  default: zombie
+  # Hard cap on mobs added per single donation.
+  max-per-donation: 256
+
+gifts:
+  # The ONLY items a donor may request with ITEM:<name>, mapped to cost per item in
+  # currency units (count = amount / cost). An ITEM marker naming anything not listed
+  # here is rejected and falls through to donations.default-effect. Keys are item
+  # material names (lowercase, "_" for spaces; e.g. golden_apple).
+  whitelist:
+    iron_ingot: 1.00
+    gold_ingot: 1.00
+    diamond: 3.00
+    emerald: 0.50
+    totem_of_undying: 25.00
+    golden_apple: 10.00
+    golden_carrot: 1.00
+    bread: 0.20
+    oak_log: 0.20
+    experience_bottle: 0.20
+    lapis_lazuli: 0.20
+  # Resource handed to every online target for a keywordless donation when
+  # donations.default-effect is "gift" (the default). Any item material name, priced
+  # from the whitelist above (1.0 if it isn't listed there).
+  default: iron_ingot
+  # Hard cap on items given per single donation (per target).
+  max-per-donation: 512
+
+# Named EFFECT:<name> donations and the minimum tip (currency units) each costs. An
+# EFFECT marker only applies when the donation is at least this much; a smaller tip
+# falls through to donations.default-effect. Effects fire once — tipping past the cost
+# does nothing extra. Keys are HelpfulEffect names (currently: heal). A listed effect
+# with no cost (or 0) applies on any tip.
+effects:
+  heal: 5.00
